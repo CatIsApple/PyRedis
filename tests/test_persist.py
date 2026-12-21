@@ -122,6 +122,41 @@ class JournalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.open()
 
+    def test_joined_manifest_records_preserve_base_and_increment(self):
+        """두 줄이 합쳐진 매니페스트를 거부하고 복구에 필요한 파일을 모두 보존한다."""
+        engine, journal = self.open()
+        engine.execute(b'SET old 1'.split())
+        journal.rewrite()
+        engine.execute(b'SET new 2'.split())
+        journal.close()
+        manifest = journal.manifest
+        original = manifest.read_bytes()
+        joined = original.replace(b'\n', b' ', 1)
+        manifest.write_bytes(joined)
+        parts = {journal.dir / part.name for part in [journal.base, *journal.tails]}
+        before = {path: path.read_bytes() for path in parts}
+
+        with self.assertRaisesRegex(ValueError, "duplicate AOF manifest"):
+            self.open()
+        self.assertEqual(manifest.read_bytes(), joined)
+        for path, data in before.items():
+            self.assertEqual(path.read_bytes(), data)
+
+        manifest.write_bytes(original)
+        restored, _ = self.open()
+        self.assertEqual(restored.execute(b'MGET old new'.split()), [b'1', b'2'])
+
+    def test_manifest_rejects_duplicate_fields_ignoring_case(self):
+        """같은 속성이 대소문자만 다르게 반복돼도 마지막 값으로 덮어쓰지 않는다."""
+        _, journal = self.open()
+        journal.close()
+        original = journal.manifest.read_bytes()
+        for field in (b'FILE unused', b'Seq 9', b'TYPE h'):
+            with self.subTest(field=field):
+                journal.manifest.write_bytes(field + b' ' + original)
+                with self.assertRaisesRegex(ValueError, "duplicate AOF manifest"):
+                    self.open()
+
     def test_missing_manifest_unsafe_path_and_lock(self):
         """저널이 중복 열기, 상위 디렉터리 참조, 기존 매니페스트의 유실을 거부하는지 검증한다."""
         _, journal = self.open()
