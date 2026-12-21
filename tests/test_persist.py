@@ -122,6 +122,17 @@ class JournalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.open()
 
+    def test_manifest_rejects_duplicate_fields_ignoring_case(self):
+        """같은 속성이 대소문자만 다르게 반복돼도 마지막 값으로 덮어쓰지 않는다."""
+        _, journal = self.open()
+        journal.close()
+        original = journal.manifest.read_bytes()
+        for field in (b'FILE unused', b'Seq 9', b'TYPE h'):
+            with self.subTest(field=field):
+                journal.manifest.write_bytes(field + b' ' + original)
+                with self.assertRaisesRegex(ValueError, "duplicate AOF manifest"):
+                    self.open()
+
     def test_missing_manifest_unsafe_path_and_lock(self):
         """저널이 중복 열기, 상위 디렉터리 참조, 기존 매니페스트의 유실을 거부하는지 검증한다."""
         _, journal = self.open()

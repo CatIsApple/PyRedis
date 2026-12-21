@@ -81,7 +81,14 @@ def _words(line):
         end = word.end()
     if line[end:].strip() or len(words) < 6 or len(words) % 2:
         raise ValueError("invalid AOF manifest")
-    return dict(zip((word.lower() for word in words[::2]), words[1::2]))
+    fields = {}
+    for name, value in zip(words[::2], words[1::2]):
+        name = name.lower()
+        # 두 행이 합쳐지면 덮어쓴 파일이 복구 후 정리 대상이 된다.
+        if name in (b"file", b"seq", b"type") and name in fields:
+            raise ValueError(f"duplicate AOF manifest field {name!r}")
+        fields[name] = value
+    return fields
 
 
 def _manifest(path):
