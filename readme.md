@@ -28,20 +28,32 @@
 
 ## Quick Start
 
-Python 3.9 이상, 외부 패키지 없음.
+서버는 Python 3.9 이상에서 외부 패키지 없이 실행됩니다. 저장소 루트에서 서버를 시작하세요.
 
 ```sh
 python3 -m miniredis                  # 127.0.0.1:6379에서 실행, 현재 폴더에 RDB · AOF 저장
 ```
 
+서버를 켜 둔 채 다른 터미널에서 Redis 공식 클라이언트 `redis-cli`로 접속하세요. 기본 주소는 `127.0.0.1:6379`입니다.
+
 ```sh
+redis-cli PING                        # PONG
 redis-cli SET visits 9 EX 60          # OK
 redis-cli INCR visits                 # 10
-redis-cli HSET user:42 city Seoul     # (integer) 1
-redis-cli TTL visits                  # (integer) 60
+redis-cli HSET user:42 city Seoul     # 새 필드면 1, 기존 필드면 0
+redis-cli HGET user:42 city           # "Seoul"
+redis-cli TTL visits                  # 남은 초. 만료된 뒤에는 -2
 ```
 
-메모리 전용으로 실행: `python3 -m miniredis -addr 127.0.0.1:6380 -aof ''`
+6379 포트를 이미 사용 중이면 아래처럼 6380 포트에서 메모리 전용으로 실행할 수 있습니다. 클라이언트에도 같은 포트를 지정하세요.
+
+```sh
+# 첫 번째 터미널
+python3 -m miniredis -addr 127.0.0.1:6380 -aof ''
+
+# 두 번째 터미널
+redis-cli -p 6380 PING                # PONG
+```
 
 <br />
 
@@ -51,7 +63,7 @@ redis-cli TTL visits                  # (integer) 60
 | --- | --- | --- |
 | **동시성** | 싱글 스레드. 이벤트 루프 1개가 모든 연결을 받고, 명령은 비동기 없이 동기 방식으로 하나씩 끝까지 실행 → 명령이 섞이지 않아 락 불필요 | [server.py](miniredis/server.py) · [engine.py](miniredis/engine.py) |
 | **만료된 값** | 접근할 때 검사해 삭제 + 0.1초마다 20개씩 이어서 정리 | [engine.py](miniredis/engine.py) |
-| **외부 API** | Redis와 같은 RESP2 프로토콜 → `redis-cli` 그대로 사용. HTTP 캐시 예제 포함 | [resp.py](miniredis/resp.py) · [examples/](examples) |
+| **외부 API** | Redis와 같은 통신 규칙(RESP2)을 따라서, Redis 공식 클라이언트 `redis-cli`로 바로 접속해 사용. 전용 클라이언트를 따로 만들 필요 없음. HTTP 캐시 예제 포함 | [resp.py](miniredis/resp.py) · [examples/](examples) |
 | **무효화** | `DEL` · `EXPIRE` · `SET` 덮어쓰기. 모두 AOF에 기록돼 재시작 후에도 유지 | [engine.py](miniredis/engine.py) |
 | **서버 다운 대비** | AOF에 먼저 기록 → 메모리 반영. 재시작하면 RDB 스냅샷 + AOF 기록으로 복구 | [persist.py](miniredis/persist.py) |
 
